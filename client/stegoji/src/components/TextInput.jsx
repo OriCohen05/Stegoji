@@ -1,81 +1,72 @@
-import React, {useRef, useState, useEffect} from 'react'
-import httpService from "../Service/httpService"
-import TextField from '@material-ui/core/TextField';
-import { createStyles, makeStyles, Theme } from "@material-ui/core/styles";
-import SendIcon from '@material-ui/icons/Send';
-import Button from '@material-ui/core/Button';
+import React, { useState } from "react";
+import TextField from "@material-ui/core/TextField";
+import Button from "@material-ui/core/Button";
+import SendIcon from "@material-ui/icons/Send";
+import { createStyles, makeStyles } from "@material-ui/core/styles";
+import { encryptMessage } from "../Service/httpService";
 
-const useStyles = makeStyles((theme : Theme) =>
+const useStyles = makeStyles((theme) =>
   createStyles({
-    wrapForm : {
-        display: "flex",
-        justifyContent: "center",
-        width: "95%",
-        margin: `${theme.spacing(0)} auto`
+    wrapForm: {
+      display: "flex",
+      justifyContent: "center",
+      width: "95%",
+      margin: `${theme.spacing(0)} auto`,
     },
-    wrapText  : {
-        width: "100%"
-    },
-    button: {
-        //margin: theme.spacing(1),
+    wrapText: {
+      width: "100%",
     },
   })
 );
 
-
 export const TextInput = ({ onDataUpdate }) => {
-  const button = useRef();
-  useEffect(() => {
-    // button.current.click();
-  }, [])
   const classes = useStyles();
   const [inputText, setInputText] = useState("");
-  const [responseMessage, setResponseMessage] = useState('');
-    const formSubmit =async (e) => {
-      e.preventDefault();
-      const json = {
-        request: {
-          message: inputText
-        }
-      };
-      const response = await fetch('http://localhost:8080/', {
-        method: 'POST',
-        body: JSON.stringify(json),
-        headers: {
-          'Content-Type': 'application/json'
-        },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setResponseMessage(data.message);
-        onDataUpdate(responseMessage);
-      } else {
-        setResponseMessage('Error: Failed to get response');
-      }
+  const [error, setError] = useState("");
+  const [isSending, setIsSending] = useState(false);
+
+  const formSubmit = async (e) => {
+    e.preventDefault();
+    if (!inputText.trim() || isSending) {
+      return;
     }
 
-    
-    const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    setInputText(e.target.value);
+    setIsSending(true);
+    setError("");
+    try {
+      const data = await encryptMessage(inputText);
+      onDataUpdate({ message: data.message, key: data.key });
+      setInputText("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setIsSending(false);
+    }
   };
 
-    return (
-        <>
-            <form className={classes.wrapForm} onSubmit={formSubmit} noValidate autoComplete="off">
-            <TextField
-                id="standard-text"
-                label="Write something mf"
-                className={classes.wrapText}
-                //margin="normal"
-                onChange={handleChange}
-            />
-            <Button variant="contained" color="primary" type="submit" className={classes.button} ref={button}>
-                <SendIcon />
-            </Button>
-            </form>
-        </>
-    )
-}
-
-
-
+  return (
+    <form
+      className={classes.wrapForm}
+      onSubmit={formSubmit}
+      noValidate
+      autoComplete="off"
+    >
+      <TextField
+        label="Write something"
+        className={classes.wrapText}
+        value={inputText}
+        onChange={(e) => setInputText(e.target.value)}
+        error={Boolean(error)}
+        helperText={error}
+      />
+      <Button
+        variant="contained"
+        color="primary"
+        type="submit"
+        disabled={isSending || !inputText.trim()}
+      >
+        <SendIcon />
+      </Button>
+    </form>
+  );
+};

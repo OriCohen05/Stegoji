@@ -1,4 +1,5 @@
 import random
+import string
 
 """
 
@@ -6,6 +7,11 @@ Encryption based on the ASCII representation of the 'abc' letter & a random seed
 @author Yahel Braun
 
 """
+
+MIN_SEED = 1
+MAX_SEED = 10000
+
+VARIATION_SELECTOR = "️"
 
 emojis = [
     "\U0001F600", "\U0001F603", "\U0001F604", "\U0001F601", "\U0001F606",
@@ -21,35 +27,44 @@ emojis = [
 ]
 
 
+class DecryptionError(ValueError):
+    pass
+
+
 def shuffle_list(to_shuffle: list, seed: int):
     random_obj = random.Random(seed)
-    shuffled_list = random_obj.sample(to_shuffle, len(to_shuffle))
-    return shuffled_list
+    return random_obj.sample(to_shuffle, len(to_shuffle))
 
 
-def correct_data(data):
+def correct_data(data: str) -> str:
     data = data.lower()
-    data = ''.join(char for char in data if char.isalpha() or char.isspace())
-    return data
+    return ''.join(char for char in data if char in string.ascii_lowercase or char.isspace())
 
 
-def encrypt(data):
+def encrypt(data: str) -> tuple[str, int]:
     data = correct_data(data)
-    seed = random.randint(1, 10000)
+    seed = random.randint(MIN_SEED, MAX_SEED)
     shuffled_emojis = shuffle_list(emojis, seed)
-    encrypted_data = ''.join([shuffled_emojis[ord(char) - ord('a')] if not char.isspace() else ' ' for char in data])
+    encrypted_data = ''.join(
+        ' ' if char.isspace() else shuffled_emojis[ord(char) - ord('a')] for char in data
+    )
     return encrypted_data, seed
 
 
-def decrypt(data, seed):
-    shuffled_emojis = shuffle_list(emojis, int(seed))
-    try:
-        decrypted_data = ''.join(
-            [chr(shuffled_emojis.index(emoji) + ord('a')) if not emoji.isspace() else ' ' for emoji in data])
-    except ValueError:
-        return "Must be an emoji to decrypt!"
+def decrypt(data: str, seed: int) -> str:
+    shuffled_emojis = shuffle_list(emojis, seed)
+    letter_by_emoji = {emoji: chr(index + ord('a')) for index, emoji in enumerate(shuffled_emojis[:26])}
 
-    return decrypted_data
+    decrypted = []
+    for char in data.replace(VARIATION_SELECTOR, ''):
+        if char.isspace():
+            decrypted.append(' ')
+        elif char in letter_by_emoji:
+            decrypted.append(letter_by_emoji[char])
+        else:
+            raise DecryptionError(f"'{char}' is not a Stegoji emoji")
+
+    return ''.join(decrypted)
 
 
 def main():
@@ -60,8 +75,10 @@ def main():
     encrypted_data, seed = encrypt(data)
     print(f'Encrypted data: {encrypted_data}')
 
-    decrypted_data = decrypt(encrypted_data, seed + tamper_key)
-    print(f'Decrypted data: {decrypted_data}')
+    try:
+        print(f'Decrypted data: {decrypt(encrypted_data, seed + tamper_key)}')
+    except DecryptionError as error:
+        print(f'Decryption failed: {error}')
 
 
 if __name__ == '__main__':

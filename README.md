@@ -12,3 +12,21 @@ Stegoji is a Python-based tool for text encryption and steganography using emoji
 - Extract encrypted messages from steganographic emoji strings
 - Decrypt and recover the original plain text messages
 
+
+## Running
+
+Server (port 8080):
+
+```bash
+cd server
+pip install -r requirements.txt
+python main.py
+```
+
+Client (port 3000):
+
+```bash
+cd client/stegoji
+npm install
+npm start
+```

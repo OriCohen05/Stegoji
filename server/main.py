@@ -1,71 +1,51 @@
-from typing import Union, Optional
-import json
-from fastapi import FastAPI, Body, HTTPException
-from fastapi.security import HTTPBasic, HTTPBasicCredentials, OAuth2PasswordRequestForm
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.param_functions import Query
-from pydantic import BaseModel
-from uuid import uuid4
-from encryption.emoji_algorithm import encrypt, decrypt
+from pydantic import BaseModel, Field
+
+from encryption.emoji_algorithm import MAX_SEED, MIN_SEED, DecryptionError, decrypt, encrypt
+
 app = FastAPI()
 
-origins = [
-    "http://localhost",
-    "http://localhost:3000",
-]
-# Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 
-class Request(BaseModel):
+class EncryptRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+
+
+class EncryptResponse(BaseModel):
     message: str
+    key: int
 
 
-
-@app.post("/")
-async def post(request: Request = Body(..., embed=True)):
-    return {"message": f"{encrypt(request.message)}"}
-
-@app.get('/api/decrypt')
-async def decrypt_api(data: str = Query(...), key: str = Query(...)):
-    if data and key:
-        decrypted_data = decrypt(data, key)
-        return {
-            'mode': 'dec',
-            'input': data,
-            'output': decrypted_data,
-            'key': ''
-        }
+class DecryptRequest(BaseModel):
+    data: str = Field(..., min_length=1)
+    key: int = Field(..., ge=MIN_SEED, le=MAX_SEED)
 
 
-# User model
-class User(BaseModel):
-    username: str
-    password: str
+class DecryptResponse(BaseModel):
+    output: str
 
 
-# Demo database
-with open("db.json", "r") as file:
-    db = json.load(file)
+@app.post("/api/encrypt", response_model=EncryptResponse)
+async def encrypt_api(request: EncryptRequest):
+    encrypted, key = encrypt(request.message)
+    if not encrypted.strip():
+        raise HTTPException(status_code=400, detail="Message must contain English letters")
+    return EncryptResponse(message=encrypted, key=key)
 
 
-# Routes
-
-
-
-
-
-# Helper function to save database changes
-def save_db():
-    with open("db.json", "w") as file:
-        json.dump(db, file)
+@app.post("/api/decrypt", response_model=DecryptResponse)
+async def decrypt_api(request: DecryptRequest):
+    try:
+        return DecryptResponse(output=decrypt(request.data, request.key))
+    except DecryptionError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 if __name__ == "__main__":
