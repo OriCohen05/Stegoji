@@ -12,7 +12,10 @@ Emoji message layout, one emoji per byte:
 @author Yahel Braun
 """
 
+import argparse
+import getpass
 import os
+import sys
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -121,19 +124,24 @@ def decrypt(emojis: str, password: str) -> str:
         raise DecryptionError('The message is not valid text') from error
 
 
-def main():
-    message = input('Enter Text: ')
-    password = input('Password: ')
+def main() -> int:
+    parser = argparse.ArgumentParser(description='Encrypt text into emojis and back, compatible with the Stegoji web app.')
+    parser.add_argument('command', choices=('encrypt', 'decrypt'))
+    parser.add_argument('text', nargs='?', help='Message or emojis. Read from stdin when omitted.')
+    args = parser.parse_args()
 
-    emojis = encrypt(message, password)
-    print(f'Encrypted data: {emojis}')
-    print(f'Decrypted data: {decrypt(emojis, password)}')
+    text = args.text if args.text is not None else sys.stdin.read().rstrip('\n')
+    password = os.environ.get('STEGOJI_PASSWORD') or getpass.getpass('Password: ')
 
     try:
-        decrypt(emojis, password + '!')
-    except DecryptionError as error:
-        print(f'Wrong password rejected: {error}')
+        result = encrypt(text, password) if args.command == 'encrypt' else decrypt(text, password)
+    except ValueError as error:
+        print(f'stegoji: {error}', file=sys.stderr)
+        return 1
+
+    print(result)
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

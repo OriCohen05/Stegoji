@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { Button, TextField } from "@material-ui/core";
 import { makeStyles } from "@material-ui/core/styles";
 import LockOpenIcon from "@material-ui/icons/LockOpen";
-import { decryptMessage } from "../Service/httpService";
+import { decrypt } from "../crypto/stegoji";
+import { toErrorMessage } from "../crypto/errors";
 import { OutputBlock } from "./OutputBlock";
 import { PasswordField } from "./PasswordField";
 import { TerminalPanel } from "./TerminalPanel";
@@ -39,10 +40,9 @@ export const DecryptPanel = () => {
     setError("");
     setOutput("");
     try {
-      const data = await decryptMessage(emojis, password);
-      setOutput(data.output);
+      setOutput(await decrypt(emojis, password));
     } catch (err) {
-      setError(err.message);
+      setError(toErrorMessage(err));
     } finally {
       setIsSending(false);
     }

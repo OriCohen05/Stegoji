@@ -4,7 +4,8 @@ import { Button, TextField } from "@material-ui/core";
 import { makeStyles } from "@material-ui/core/styles";
 import LockIcon from "@material-ui/icons/Lock";
 import { appendData } from "../Service/actions";
-import { encryptMessage, MIN_PASSWORD_LENGTH } from "../Service/httpService";
+import { encrypt, MIN_PASSWORD_LENGTH } from "../crypto/stegoji";
+import { toErrorMessage } from "../crypto/errors";
 import { NEON } from "../theme";
 import { OutputBlock } from "./OutputBlock";
 import { PasswordField } from "./PasswordField";
@@ -59,11 +60,10 @@ const EncryptPanel = ({ history, appendData }) => {
     setIsSending(true);
     setError("");
     try {
-      const data = await encryptMessage(message, password);
-      appendData(data.message);
+      appendData(await encrypt(message, password));
       setMessage("");
     } catch (err) {
-      setError(err.message);
+      setError(toErrorMessage(err));
     } finally {
       setIsSending(false);
     }
