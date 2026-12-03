@@ -30,6 +30,23 @@ version (1) | salt (16) | nonce (12) | ciphertext | auth tag (16)
 
 A wrong password or a changed emoji makes decryption fail instead of producing garbage.
 
+## The crack tab
+
+The web app has a second tab that attacks Stegoji's own format, as a demonstration.
+
+Because every message carries its salt in the open, anyone who captures the emoji string can
+guess passwords against it offline — there is no server to rate-limit them. The crack tab runs a
+**dictionary attack**: paste the captured emojis, and it tries a built-in list of common passwords
+(plus any you add), running the same scrypt + AES-256-GCM on each guess until one decrypts.
+
+The lesson it makes concrete:
+
+- A weak password (`sunshine`, `password1`) is recovered in seconds.
+- A strong password never appears on any wordlist, so the attack exhausts the list and gives up.
+- scrypt makes each guess deliberately slow, so even a weak password costs the attacker real time.
+
+It can only ever recover passwords that are on the list it is given; it does not break AES.
+
 ## Running the web app
 
 ```bash

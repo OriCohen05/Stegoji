@@ -1,5 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
+import { Tab, Tabs } from "@material-ui/core";
 import { makeStyles } from "@material-ui/core/styles";
+import LockIcon from "@material-ui/icons/Lock";
+import BugReportIcon from "@material-ui/icons/BugReport";
+import { CrackPanel } from "../components/CrackPanel";
 import { DecryptPanel } from "../components/DecryptPanel";
 import EncryptPanel from "../components/EncryptPanel";
 import { MAGENTA, NEON, NEON_DIM } from "../theme";
@@ -8,7 +12,7 @@ const useStyles = makeStyles((theme) => ({
   page: {
     display: "flex",
     flexDirection: "column",
-    gap: theme.spacing(4),
+    gap: theme.spacing(3),
     maxWidth: 1200,
     minHeight: "100vh",
     margin: "0 auto",
@@ -31,11 +35,19 @@ const useStyles = makeStyles((theme) => ({
     color: theme.palette.text.secondary,
     letterSpacing: "0.1em",
   },
+  tabs: {
+    borderBottom: `1px solid ${NEON_DIM}`,
+  },
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
     gap: theme.spacing(3),
     alignItems: "stretch",
+  },
+  crackWrap: {
+    maxWidth: 640,
+    width: "100%",
+    margin: "0 auto",
   },
   footer: {
     marginTop: "auto",
@@ -47,17 +59,41 @@ const useStyles = makeStyles((theme) => ({
 
 const Stegoji = () => {
   const classes = useStyles();
+  const [tab, setTab] = useState(0);
+
   return (
     <main className={classes.page}>
       <header className={classes.header}>
         <h1 className={classes.logo}>STEGOJI</h1>
         <p className={classes.tagline}>{"// hide your words in plain emoji"}</p>
       </header>
-      <div className={classes.grid}>
-        <EncryptPanel />
-        <DecryptPanel />
-      </div>
-      <footer className={classes.footer}>AES-256-GCM · scrypt key derivation · 256-emoji alphabet</footer>
+
+      <Tabs
+        className={classes.tabs}
+        value={tab}
+        onChange={(_event, value) => setTab(value)}
+        indicatorColor="primary"
+        textColor="primary"
+        variant="fullWidth"
+      >
+        <Tab icon={<LockIcon />} label="encrypt / decrypt" />
+        <Tab icon={<BugReportIcon />} label="crack" />
+      </Tabs>
+
+      {tab === 0 ? (
+        <div className={classes.grid}>
+          <EncryptPanel />
+          <DecryptPanel />
+        </div>
+      ) : (
+        <div className={classes.crackWrap}>
+          <CrackPanel />
+        </div>
+      )}
+
+      <footer className={classes.footer}>
+        AES-256-GCM · scrypt key derivation · 256-emoji alphabet · runs entirely in your browser
+      </footer>
     </main>
   );
 };
