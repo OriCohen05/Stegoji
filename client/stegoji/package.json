@@ -2,23 +2,20 @@
   "name": "stegoji",
   "version": "0.1.0",
   "private": true,
+  "homepage": ".",
   "dependencies": {
     "@material-ui/core": "^4.12.4",
     "@material-ui/icons": "^4.11.3",
+    "@noble/hashes": "^2.4.0",
     "@testing-library/jest-dom": "^5.16.5",
     "@testing-library/react": "^13.4.0",
     "@testing-library/user-event": "^13.5.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-icons": "^4.9.0",
-    "react-promise-tracker": "^2.1.1",
     "react-redux": "^8.1.1",
-    "react-router-dom": "^6.13.0",
     "react-scripts": "5.0.1",
     "redux": "^4.2.1",
-    "socket.io-client": "^4.6.2",
-    "web-vitals": "^2.1.4",
-    "websocket": "^1.0.34"
+    "web-vitals": "^2.1.4"
   },
   "scripts": {
     "start": "react-scripts start",

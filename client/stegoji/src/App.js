@@ -1,19 +1,15 @@
-import React, { useEffect } from 'react';
-// import io from 'socket.io-client';
-import { BrowserRouter as Router, Route, Redirect, Routes } from 'react-router-dom';
-import Chat from './pages/Chat';
-// import Login from './components/Login';
-import ReduxProvider from './Service/store.js'
+import { CssBaseline, ThemeProvider } from "@material-ui/core";
+import Stegoji from "./pages/Stegoji";
+import ReduxProvider from "./Service/store";
+import theme from "./theme";
 
-const App = () => {
-
-  return (
-    <ReduxProvider>
-      <div>
-        <Chat/>
-      </div>
+const App = () => (
+  <ReduxProvider>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Stegoji />
+    </ThemeProvider>
   </ReduxProvider>
-  );
-};
+);
 
 export default App;
