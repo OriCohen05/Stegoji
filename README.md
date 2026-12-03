@@ -58,6 +58,19 @@ npm start
 `npm run build` produces a static site in `client/stegoji/build` that can be hosted anywhere over HTTPS
 (the browser only allows Web Crypto on HTTPS or localhost).
 
+## Deploy to GitHub Pages
+
+A workflow at `.github/workflows/deploy-pages.yml` builds the web app and publishes it to GitHub Pages
+on every push to `master`. To turn it on once:
+
+1. On GitHub, open **Settings -> Pages** and set **Source** to **GitHub Actions**.
+2. Make sure this code is on the `master` branch (merge the pull request, or push to `master`).
+3. The **Deploy to GitHub Pages** workflow runs automatically; you can also start it from the
+   **Actions** tab with **Run workflow**.
+
+The site is then served at `https://oricohen05.github.io/Stegoji/`. Everything runs in the browser,
+so a static host is all it needs.
+
 ## Command line
 
 `cli/stegoji.py` uses the same format, so messages move freely between it and the web app.
