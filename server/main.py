@@ -2,7 +2,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from encryption.emoji_algorithm import DecryptionError, MessageTooLongError, decrypt, encrypt
+from encryption.emoji_algorithm import (
+    MIN_PASSWORD_LENGTH,
+    DecryptionError,
+    MessageTooLongError,
+    decrypt,
+    encrypt,
+)
 
 app = FastAPI()
 
@@ -14,18 +20,21 @@ app.add_middleware(
 )
 
 
+MAX_PASSWORD_LENGTH = 256
+
+
 class EncryptRequest(BaseModel):
     message: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
 
 class EncryptResponse(BaseModel):
     message: str
-    key: str
 
 
 class DecryptRequest(BaseModel):
     data: str = Field(..., min_length=1)
-    key: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 
 class DecryptResponse(BaseModel):
@@ -33,18 +42,17 @@ class DecryptResponse(BaseModel):
 
 
 @app.post("/api/encrypt", response_model=EncryptResponse)
-async def encrypt_api(request: EncryptRequest):
+def encrypt_api(request: EncryptRequest):
     try:
-        encrypted, key = encrypt(request.message)
+        return EncryptResponse(message=encrypt(request.message, request.password))
     except MessageTooLongError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
-    return EncryptResponse(message=encrypted, key=key)
 
 
 @app.post("/api/decrypt", response_model=DecryptResponse)
-async def decrypt_api(request: DecryptRequest):
+def decrypt_api(request: DecryptRequest):
     try:
-        return DecryptResponse(output=decrypt(request.data, request.key))
+        return DecryptResponse(output=decrypt(request.data, request.password))
     except DecryptionError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 

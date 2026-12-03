@@ -1,9 +1,14 @@
-import Chat from "./pages/Chat";
+import { CssBaseline, ThemeProvider } from "@material-ui/core";
+import Stegoji from "./pages/Stegoji";
 import ReduxProvider from "./Service/store";
+import theme from "./theme";
 
 const App = () => (
   <ReduxProvider>
-    <Chat />
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Stegoji />
+    </ThemeProvider>
   </ReduxProvider>
 );
 

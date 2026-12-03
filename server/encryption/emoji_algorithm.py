@@ -1,30 +1,34 @@
 """
-Stegoji encryption: AES-256-GCM, with the encrypted bytes written as emojis.
+Stegoji encryption: AES-256-GCM with a password-derived key, written as emojis.
 
-Every message gets a fresh random 256-bit key and a fresh random nonce. GCM authenticates
-the ciphertext, so a wrong key or a single changed emoji makes decryption fail instead of
-producing garbage.
+The key is derived from the user's password with scrypt and a random salt, so the same
+password gives a different key for every message and guessing passwords is expensive.
+GCM authenticates the ciphertext, so a wrong password or a single changed emoji makes
+decryption fail instead of producing garbage.
 
 Emoji message layout, one emoji per byte:
-    version (1) | nonce (12) | ciphertext (len(message)) | auth tag (16)
-
-The key is shared as URL-safe base64 text (43 characters).
+    version (1) | salt (16) | nonce (12) | ciphertext (len(message)) | auth tag (16)
 
 @author Yahel Braun
 """
 
-import base64
-import binascii
 import os
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 KEY_SIZE = 32
+SALT_SIZE = 16
 NONCE_SIZE = 12
 TAG_SIZE = 16
 MAX_MESSAGE_BYTES = 4096
+MIN_PASSWORD_LENGTH = 8
+
+SCRYPT_N = 2 ** 15
+SCRYPT_R = 8
+SCRYPT_P = 1
 
 VARIATION_SELECTOR = "\uFE0F"
 
@@ -50,6 +54,10 @@ class MessageTooLongError(ValueError):
     pass
 
 
+class WeakPasswordError(ValueError):
+    pass
+
+
 def bytes_to_emojis(data: bytes) -> str:
     return ''.join(EMOJI_ALPHABET[byte] for byte in data)
 
@@ -66,49 +74,46 @@ def emojis_to_bytes(text: str) -> bytes:
     return bytes(result)
 
 
-def encode_key(key: bytes) -> str:
-    return base64.urlsafe_b64encode(key).rstrip(b'=').decode('ascii')
+def derive_key(password: str, salt: bytes) -> bytes:
+    kdf = Scrypt(salt=salt, length=KEY_SIZE, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P)
+    return kdf.derive(password.encode('utf-8'))
 
 
-def decode_key(text: str) -> bytes:
-    text = text.strip()
-    try:
-        key = base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
-    except (binascii.Error, ValueError) as error:
-        raise DecryptionError('The key is not valid') from error
-    if len(key) != KEY_SIZE:
-        raise DecryptionError('The key is not valid')
-    return key
+def encrypt(message: str, password: str) -> str:
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise WeakPasswordError(f'Password must be at least {MIN_PASSWORD_LENGTH} characters')
 
-
-def encrypt(message: str) -> tuple[str, str]:
     plaintext = message.encode('utf-8')
     if len(plaintext) > MAX_MESSAGE_BYTES:
         raise MessageTooLongError(f'Message must be at most {MAX_MESSAGE_BYTES} bytes')
 
-    key = AESGCM.generate_key(bit_length=KEY_SIZE * 8)
+    salt = os.urandom(SALT_SIZE)
     nonce = os.urandom(NONCE_SIZE)
-    header = bytes([FORMAT_VERSION])
-    ciphertext = AESGCM(key).encrypt(nonce, plaintext, header)
+    header = bytes([FORMAT_VERSION]) + salt
+    ciphertext = AESGCM(derive_key(password, salt)).encrypt(nonce, plaintext, header)
 
-    return bytes_to_emojis(header + nonce + ciphertext), encode_key(key)
+    return bytes_to_emojis(header + nonce + ciphertext)
 
 
-def decrypt(emojis: str, key_text: str) -> str:
-    key = decode_key(key_text)
+def decrypt(emojis: str, password: str) -> str:
     payload = emojis_to_bytes(emojis)
 
-    if len(payload) < 1 + NONCE_SIZE + TAG_SIZE:
+    header_size = 1 + SALT_SIZE
+    if len(payload) < header_size + NONCE_SIZE + TAG_SIZE:
         raise DecryptionError('The message is too short to be a Stegoji message')
 
-    header, nonce, ciphertext = payload[:1], payload[1:1 + NONCE_SIZE], payload[1 + NONCE_SIZE:]
+    header = payload[:header_size]
+    nonce = payload[header_size:header_size + NONCE_SIZE]
+    ciphertext = payload[header_size + NONCE_SIZE:]
+
     if header[0] != FORMAT_VERSION:
         raise DecryptionError('Unsupported Stegoji message version')
 
+    key = derive_key(password, header[1:])
     try:
         plaintext = AESGCM(key).decrypt(nonce, ciphertext, header)
     except InvalidTag as error:
-        raise DecryptionError('Wrong key, or the message was changed') from error
+        raise DecryptionError('Wrong password, or the message was changed') from error
 
     try:
         return plaintext.decode('utf-8')
@@ -118,17 +123,16 @@ def decrypt(emojis: str, key_text: str) -> str:
 
 def main():
     message = input('Enter Text: ')
+    password = input('Password: ')
 
-    emojis, key = encrypt(message)
+    emojis = encrypt(message, password)
     print(f'Encrypted data: {emojis}')
-    print(f'Key: {key}')
-    print(f'Decrypted data: {decrypt(emojis, key)}')
+    print(f'Decrypted data: {decrypt(emojis, password)}')
 
-    tampered = EMOJI_ALPHABET[(_BYTE_BY_EMOJI[emojis[-1]] + 1) % 256]
     try:
-        decrypt(emojis[:-1] + tampered, key)
+        decrypt(emojis, password + '!')
     except DecryptionError as error:
-        print(f'Tampered message rejected: {error}')
+        print(f'Wrong password rejected: {error}')
 
 
 if __name__ == '__main__':
