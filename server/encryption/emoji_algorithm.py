@@ -1,84 +1,134 @@
-import random
-import string
-
 """
+Stegoji encryption: AES-256-GCM, with the encrypted bytes written as emojis.
 
-Encryption based on the ASCII representation of the 'abc' letter & a random seed for shuffling the dict.
+Every message gets a fresh random 256-bit key and a fresh random nonce. GCM authenticates
+the ciphertext, so a wrong key or a single changed emoji makes decryption fail instead of
+producing garbage.
+
+Emoji message layout, one emoji per byte:
+    version (1) | nonce (12) | ciphertext (len(message)) | auth tag (16)
+
+The key is shared as URL-safe base64 text (43 characters).
+
 @author Yahel Braun
-
 """
 
-MIN_SEED = 1
-MAX_SEED = 10000
+import base64
+import binascii
+import os
 
-VARIATION_SELECTOR = "️"
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-emojis = [
-    "\U0001F600", "\U0001F603", "\U0001F604", "\U0001F601", "\U0001F606",
-    "\U0001F605", "\U0001F923", "\U0001F602", "\U0001F642", "\U0001F643",
-    "\U0001F609", "\U0001F60A", "\U0001F607", "\U0001F970", "\U0001F60D",
-    "\U0001F618", "\U0001F617", "\U0000263A", "\U0001F92A", "\U0001F929",
-    "\U0001F61A", "\U0001F60B", "\U0001F61B", "\U0001F61C", "\U0001F911",
-    "\U0001F917", "\U0001F92D", "\U0001F914", "\U0001F910", "\U0001F928",
-    "\U0001F612", "\U0001F92B", "\U0001F610", "\U0001F611", "\U0001F636",
-    "\U0001F60F", "\U0001F644", "\U0001F62C", "\U0001F925", "\U0001F614",
-    "\U0001F62A", "\U0001F924", "\U0001F922", "\U0001F60C", "\U0001F634",
-    "\U0001F637", "\U0001F912", "\U0001F915"
-]
+FORMAT_VERSION = 1
+KEY_SIZE = 32
+NONCE_SIZE = 12
+TAG_SIZE = 16
+MAX_MESSAGE_BYTES = 4096
+
+VARIATION_SELECTOR = "\uFE0F"
+
+_EMOJI_RANGES = (
+    (0x1F600, 0x1F64F),
+    (0x1F680, 0x1F6C5),
+    (0x1F910, 0x1F93A),
+    (0x1F950, 0x1F970),
+    (0x1F980, 0x1F99D),
+)
+
+EMOJI_ALPHABET = tuple(chr(code) for start, end in _EMOJI_RANGES for code in range(start, end + 1))
+_BYTE_BY_EMOJI = {emoji: value for value, emoji in enumerate(EMOJI_ALPHABET)}
+
+assert len(EMOJI_ALPHABET) == 256 and len(_BYTE_BY_EMOJI) == 256
 
 
 class DecryptionError(ValueError):
     pass
 
 
-def shuffle_list(to_shuffle: list, seed: int):
-    random_obj = random.Random(seed)
-    return random_obj.sample(to_shuffle, len(to_shuffle))
+class MessageTooLongError(ValueError):
+    pass
 
 
-def correct_data(data: str) -> str:
-    data = data.lower()
-    return ''.join(char for char in data if char in string.ascii_lowercase or char.isspace())
+def bytes_to_emojis(data: bytes) -> str:
+    return ''.join(EMOJI_ALPHABET[byte] for byte in data)
 
 
-def encrypt(data: str) -> tuple[str, int]:
-    data = correct_data(data)
-    seed = random.randint(MIN_SEED, MAX_SEED)
-    shuffled_emojis = shuffle_list(emojis, seed)
-    encrypted_data = ''.join(
-        ' ' if char.isspace() else shuffled_emojis[ord(char) - ord('a')] for char in data
-    )
-    return encrypted_data, seed
-
-
-def decrypt(data: str, seed: int) -> str:
-    shuffled_emojis = shuffle_list(emojis, seed)
-    letter_by_emoji = {emoji: chr(index + ord('a')) for index, emoji in enumerate(shuffled_emojis[:26])}
-
-    decrypted = []
-    for char in data.replace(VARIATION_SELECTOR, ''):
+def emojis_to_bytes(text: str) -> bytes:
+    result = bytearray()
+    for char in text.replace(VARIATION_SELECTOR, ''):
         if char.isspace():
-            decrypted.append(' ')
-        elif char in letter_by_emoji:
-            decrypted.append(letter_by_emoji[char])
-        else:
+            continue
+        byte = _BYTE_BY_EMOJI.get(char)
+        if byte is None:
             raise DecryptionError(f"'{char}' is not a Stegoji emoji")
+        result.append(byte)
+    return bytes(result)
 
-    return ''.join(decrypted)
+
+def encode_key(key: bytes) -> str:
+    return base64.urlsafe_b64encode(key).rstrip(b'=').decode('ascii')
+
+
+def decode_key(text: str) -> bytes:
+    text = text.strip()
+    try:
+        key = base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+    except (binascii.Error, ValueError) as error:
+        raise DecryptionError('The key is not valid') from error
+    if len(key) != KEY_SIZE:
+        raise DecryptionError('The key is not valid')
+    return key
+
+
+def encrypt(message: str) -> tuple[str, str]:
+    plaintext = message.encode('utf-8')
+    if len(plaintext) > MAX_MESSAGE_BYTES:
+        raise MessageTooLongError(f'Message must be at most {MAX_MESSAGE_BYTES} bytes')
+
+    key = AESGCM.generate_key(bit_length=KEY_SIZE * 8)
+    nonce = os.urandom(NONCE_SIZE)
+    header = bytes([FORMAT_VERSION])
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext, header)
+
+    return bytes_to_emojis(header + nonce + ciphertext), encode_key(key)
+
+
+def decrypt(emojis: str, key_text: str) -> str:
+    key = decode_key(key_text)
+    payload = emojis_to_bytes(emojis)
+
+    if len(payload) < 1 + NONCE_SIZE + TAG_SIZE:
+        raise DecryptionError('The message is too short to be a Stegoji message')
+
+    header, nonce, ciphertext = payload[:1], payload[1:1 + NONCE_SIZE], payload[1 + NONCE_SIZE:]
+    if header[0] != FORMAT_VERSION:
+        raise DecryptionError('Unsupported Stegoji message version')
+
+    try:
+        plaintext = AESGCM(key).decrypt(nonce, ciphertext, header)
+    except InvalidTag as error:
+        raise DecryptionError('Wrong key, or the message was changed') from error
+
+    try:
+        return plaintext.decode('utf-8')
+    except UnicodeDecodeError as error:
+        raise DecryptionError('The message is not valid text') from error
 
 
 def main():
-    tamper_key = 0  # 0 - for true decryption, any other unsigned integer - for false decryption
+    message = input('Enter Text: ')
 
-    data = input("Enter Text: ")
+    emojis, key = encrypt(message)
+    print(f'Encrypted data: {emojis}')
+    print(f'Key: {key}')
+    print(f'Decrypted data: {decrypt(emojis, key)}')
 
-    encrypted_data, seed = encrypt(data)
-    print(f'Encrypted data: {encrypted_data}')
-
+    tampered = EMOJI_ALPHABET[(_BYTE_BY_EMOJI[emojis[-1]] + 1) % 256]
     try:
-        print(f'Decrypted data: {decrypt(encrypted_data, seed + tamper_key)}')
+        decrypt(emojis[:-1] + tampered, key)
     except DecryptionError as error:
-        print(f'Decryption failed: {error}')
+        print(f'Tampered message rejected: {error}')
 
 
 if __name__ == '__main__':

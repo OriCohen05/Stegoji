@@ -86,15 +86,16 @@ const useStyles = makeStyles((theme) =>
 
     messageContent: {
       padding: 0,
-      margin: 0
+      margin: 0,
+      overflowWrap: "anywhere"
     },
     messageTimeStampRight: {
-      position: "absolute",
       fontSize: ".85em",
       fontWeight: "300",
-      marginTop: "10px",
-      bottom: "-3px",
-      right: "5px"
+      marginTop: "6px",
+      textAlign: "right",
+      overflowWrap: "anywhere",
+      userSelect: "all"
     },
 
     orange: {

@@ -87,15 +87,13 @@ function Chat({ messages, appendData }) {
               <label>
                 Key:
                 <input
-                  type="number"
-                  min="1"
-                  max="10000"
+                  type="text"
                   value={key}
                   onChange={(event) => setKey(event.target.value)}
                 />
               </label>
             </div>
-            <button type="submit" disabled={!encrypted.trim() || !key}>
+            <button type="submit" disabled={!encrypted.trim() || !key.trim()}>
               Decrypt
             </button>
             {error && <p role="alert">{error}</p>}

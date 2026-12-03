@@ -22,4 +22,4 @@ async function post(endpoint, body) {
 export const encryptMessage = (message) => post("/api/encrypt", { message });
 
 export const decryptMessage = (data, key) =>
-  post("/api/decrypt", { data, key: Number(key) });
+  post("/api/decrypt", { data, key: key.trim() });

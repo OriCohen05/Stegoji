@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from encryption.emoji_algorithm import MAX_SEED, MIN_SEED, DecryptionError, decrypt, encrypt
+from encryption.emoji_algorithm import DecryptionError, MessageTooLongError, decrypt, encrypt
 
 app = FastAPI()
 
@@ -20,12 +20,12 @@ class EncryptRequest(BaseModel):
 
 class EncryptResponse(BaseModel):
     message: str
-    key: int
+    key: str
 
 
 class DecryptRequest(BaseModel):
     data: str = Field(..., min_length=1)
-    key: int = Field(..., ge=MIN_SEED, le=MAX_SEED)
+    key: str = Field(..., min_length=1)
 
 
 class DecryptResponse(BaseModel):
@@ -34,9 +34,10 @@ class DecryptResponse(BaseModel):
 
 @app.post("/api/encrypt", response_model=EncryptResponse)
 async def encrypt_api(request: EncryptRequest):
-    encrypted, key = encrypt(request.message)
-    if not encrypted.strip():
-        raise HTTPException(status_code=400, detail="Message must contain English letters")
+    try:
+        encrypted, key = encrypt(request.message)
+    except MessageTooLongError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     return EncryptResponse(message=encrypted, key=key)
 
 
